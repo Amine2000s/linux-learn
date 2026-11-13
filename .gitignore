@@ -1,0 +1,17 @@
+﻿# Disk images and VM files: large binaries, they don't belong in Git
+*.iso
+*.vhdx
+*.vhd
+*.avhdx
+
+# Secrets: never commit private keys or credentials
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+.env
+
+# OS / editor clutter
+Thumbs.db
+desktop.ini
+.vscode/
