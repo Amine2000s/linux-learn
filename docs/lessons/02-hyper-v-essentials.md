@@ -32,6 +32,38 @@ Two ways to manage it:
 | **Integration Services** | Drivers that let guest and host cooperate: clean shutdown, time sync, fast disk/network. Built into modern Linux kernels |
 | **Enhanced Session** | Copy/paste, resizable window, drive sharing in the console. Works out of the box for Windows guests; for Linux, use SSH instead |
 
+### Virtual disks (VHD / VHDX) in more detail
+
+**VHD = Virtual Hard Disk**: a **file** on Windows that a VM uses as its hard drive.
+
+```
+Windows                                        Inside the VM (Ubuntu)
+C:\HyperV\VMs\jump\jump.vhdx   ── appears as ──►  /dev/sda  (a "real" 30 GB disk)
+     (just a file)                                 ├── /dev/sda1  boot partition
+                                                   └── /dev/sda2  /  (the Linux system)
+```
+
+| | VHD (2005) | **VHDX** (2012, what we use) |
+|---|---|---|
+| Max size | 2 TB | 64 TB |
+| Power cut during a write | Can corrupt | Protected by an internal **log** |
+| Generation 2 VMs | ❌ | ✅ |
+
+| Type | Behavior | In this lab |
+|---|---|---|
+| Fixed | File = full size from the start | — |
+| Dynamic | Starts small, grows up to the max | Golden image (30 GB max, 6.63 GB used) |
+| Differencing | Child storing only changes on a read-only parent ([lesson 07](07-golden-images-and-differencing-disks.md)) | Every lab VM |
+
+```powershell
+# Create a differencing disk (New-VHD creates VHD or VHDX — the extension decides)
+New-VHD -Path "C:\HyperV\VMs\jump\jump.vhdx" -ParentPath "C:\HyperV\Base\ubuntu-base.vhdx" -Differencing
+
+# Show a disk's type, file size, max size and parent
+Get-VHD -Path "C:\HyperV\VMs\jump\jump.vhdx"
+```
+> ⚠️ Never double-click (mount) `ubuntu-base.vhdx` in Windows — mounting can write to it and break every clone.
+
 ## 3. Creating a VM with PowerShell
 
 ```powershell

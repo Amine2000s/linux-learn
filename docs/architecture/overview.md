@@ -1,6 +1,6 @@
 # Architecture overview
 
-> Living document: describes the lab **as it is now**. Last updated: 2026-11-13.
+> Living document: describes the lab **as it is now**. Last updated: 2026-11-15.
 
 ## Diagram
 
@@ -24,16 +24,16 @@
 
 | VM | IP | vCPU | RAM (dynamic) | Disk | Role | Status |
 |---|---|---|---|---|---|---|
-| ubuntu-base | (10.10.0.5 = fresh-clone address) | — | — | 30 GB max, 6.63 GB used | Golden image: sealed, read-only parent disk, VM config removed | ✅ Built 2026-11-13 |
-| jump | 10.10.0.10 | 1 | 512 MB–1 GB | diff | SSH entry point, backup cron | ⬜ Planned |
-| backup | 10.10.0.11 | 1 | 512 MB–1 GB | diff | Backup storage | ⬜ Planned |
-| lb | 10.10.0.20 | 1 | 512 MB–1 GB | diff | Nginx load balancer + HTTPS | ⬜ Planned |
-| app1 | 10.10.0.33 | 2 | 1–1.5 GB | diff | Nginx + PHP-FPM + WordPress | ⬜ Planned |
-| app2 | 10.10.0.34 | 2 | 1–1.5 GB | diff | Nginx + PHP-FPM + WordPress | ⬜ Planned |
-| db | 10.10.0.50 | 1 | 1–1.5 GB | diff | MariaDB | ⬜ Planned |
-| nfs | 10.10.0.51 | 1 | 512 MB–1 GB | diff | NFS share `/var/www/wordpress` | ⬜ Planned |
+| ubuntu-base | (10.10.0.5 = fresh-clone address) | — | — | 30 GB max, 6.66 GB used | Golden image: sealed, read-only parent disk, VM config removed; trusts the Windows key, passwordless sudo, cloud-init off | ✅ Built 2026-11-13, fixed 2026-11-14 |
+| jump | 10.10.0.10 | 1 | 512 MB–1 GB | diff | SSH entry point, backup cron | ✅ Recreated 2026-11-14 (base only) |
+| backup | 10.10.0.11 | 1 | 512 MB–1 GB | diff | Backup storage | ✅ Created 2026-11-14 (base only) |
+| lb | 10.10.0.20 | 1 | 512 MB–1 GB | diff | Nginx load balancer + HTTPS | ✅ Created 2026-11-15 (base only) |
+| app1 | 10.10.0.33 | 2 | 1–1.5 GB | diff | Nginx + PHP-FPM + WordPress | ✅ Created 2026-11-15 (base only) |
+| app2 | 10.10.0.34 | 2 | 1–1.5 GB | diff | Nginx + PHP-FPM + WordPress | ✅ Created 2026-11-15 (base only) |
+| db | 10.10.0.50 | 1 | 1–1.5 GB | diff | MariaDB | ✅ Created 2026-11-15 (base only) |
+| nfs | 10.10.0.51 | 1 | 512 MB–1 GB | diff | NFS share `/var/www/wordpress` | ✅ Created 2026-11-15 (base only) |
 
-Total: roughly 5–7 GB of RAM when everything runs. IP choices: [ADR-005](../decisions/ADR-005-ip-addressing-plan.md).
+Total: roughly 5–7 GB of RAM when everything runs (measured 2026-11-15, all 7 idle: 5.7 GB). IP choices: [ADR-005](../decisions/ADR-005-ip-addressing-plan.md).
 
 ## Allowed traffic (target for Phase 7 firewall rules)
 
@@ -56,5 +56,6 @@ Everything not listed is blocked.
 - [ADR-002](../decisions/ADR-002-internal-switch-with-nat.md) – Internal switch + NAT
 - [ADR-003](../decisions/ADR-003-ubuntu-server-24.04-lts.md) – Ubuntu Server 24.04 LTS
 - [ADR-004](../decisions/ADR-004-gui-and-powershell-split.md) – GUI for learning, PowerShell for building
-- [ADR-005](../decisions/ADR-005-ip-addressing-plan.md) – IP plan (proposed)
+- [ADR-005](../decisions/ADR-005-ip-addressing-plan.md) – IP plan
 - [ADR-006](../decisions/ADR-006-challenges-inside-lab-vms.md) – Challenges inside the lab VMs
+- [ADR-007](../decisions/ADR-007-lab-ssh-key-and-passwordless-sudo.md) – SSH key + passwordless sudo in the golden image

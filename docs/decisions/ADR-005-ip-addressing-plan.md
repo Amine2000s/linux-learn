@@ -1,6 +1,6 @@
 # ADR-005 – IP addressing plan
 
-- **Status:** Proposed (to confirm before cloning the VMs)
+- **Status:** Accepted (2026-11-15 — all 7 VMs built with this plan)
 - **Date:** 2026-11-07
 
 ## Context

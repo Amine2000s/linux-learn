@@ -3,6 +3,26 @@
 Explanations: [lesson 02](../lessons/02-hyper-v-essentials.md), [lesson 04](../lessons/04-hyper-v-networking-under-the-hood.md).
 Run in PowerShell as admin, or as a member of the **Hyper-V Administrators** group.
 
+## PowerShell basics
+
+Every command (**cmdlet**) is named **Verb-Noun**: `New-` create, `Get-` show, `Set-` change, `Remove-` delete, `Start-`/`Stop-`.
+"**Item**" = a generic thing: file, folder, registry key… (`-ItemType` says which).
+
+```powershell
+# Create a folder (and missing parents; no error if it exists) — like Linux "mkdir -p"
+New-Item -ItemType Directory -Force C:\HyperV\VMs\jump
+
+# Create an empty file — like Linux "touch"
+New-Item -ItemType File C:\temp\notes.txt
+
+# Show examples for any cmdlet
+Get-Help New-Item -Examples
+
+# List a cmdlet's parameters (avoids typos like -InternalIPInterfacePrefix)
+Get-Help New-NetNat -Parameter *
+```
+`` ` `` at the end of a line = the command continues on the next line. **Tab** completes command and parameter names.
+
 ## Setup (one time)
 ```powershell
 Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All   # enable, then reboot

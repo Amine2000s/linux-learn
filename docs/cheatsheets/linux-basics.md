@@ -63,6 +63,25 @@ line 2
 EOF
 ```
 
+## Editing text from the command line: sed
+`sed` = **s**tream **ed**itor: reads text line by line, applies a rule, prints the result. `s/old/new/` = substitute.
+```bash
+# Preview: show the file with "golden" → "jump" (file NOT modified)
+sed 's/golden/jump/' /etc/hosts
+
+# Edit in place (-i): write the change into the file
+sudo sed -i 's/golden/jump/' /etc/hosts
+
+# Replace EVERY match on each line (g = global), not just the first
+sed -i 's/old/new/g' file
+
+# Edit in place but keep the original as file.bak
+sed -i.bak 's/old/new/' file
+
+# Text contains "/"? Use another separator, e.g. #
+sudo sed -i 's#10.10.0.5/24#10.10.0.10/24#' /etc/netplan/50-lab-static.yaml
+```
+
 ## Services (systemd)
 ```bash
 # Is it running? Recent logs included

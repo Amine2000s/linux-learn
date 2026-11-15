@@ -4,6 +4,102 @@ Every problem hit during the lab: **symptom → cause → fix**. Newest at the t
 
 ---
 
+## Clone script: "Connection closed by 10.10.0.5 port 22" at the password prompt
+
+- **Date:** 2026-11-14
+- **Where:** `scripts/host/new-labvm.ps1 -Name backup` (the same script had just worked for `jump`)
+- **Symptom:** "port 22 is open" → password prompt → `Connection closed by 10.10.0.5 port 22` → 180 s later `backup did not get 10.10.0.11`. Re-running says `A VM named 'backup' already exists` (the script's own safety check).
+- **Cause:** the login hit the clone **while SSH was still starting on its first boot**. The VM's log (`journalctl -u ssh -b`) showed one connection from Windows closed before any login, in the same second `sshd` started. "Port 22 open" only means *something* accepts TCP (systemd's `ssh.socket` listens before `sshd` is up) — it doesn't mean a login will succeed. Timing-dependent → worked for `jump`, failed for `backup`. Nothing ran in the VM, so it kept 10.10.0.5 and the wait for .11 timed out.
+- **Ruled out:** cloud-init restarting SSH — `cloud-init status` said `disabled-by-generator` (it never runs here). Turned off explicitly anyway (`/etc/cloud/cloud-init.disabled`).
+- **Fix:**
+  1. Golden image now trusts the Windows SSH key and gives `server` passwordless sudo ([ADR-007](decisions/ADR-007-lab-ssh-key-and-passwordless-sudo.md)) → no prompts at all.
+  2. Script: new `Wait-ForSSH` — retries `ssh -o BatchMode=yes server@10.10.0.5 true` until a **real login** succeeds, before sending the configuration commands.
+  3. Script also runs `ssh-keygen -R <final IP>`: a recreated VM has new host keys, so Windows' old fingerprint for that IP would trigger "REMOTE HOST IDENTIFICATION HAS CHANGED".
+  4. Clean up the half-made VM before re-running:
+     ```powershell
+     # Power off, unregister, delete its folder (disk included)
+     Stop-VM -Name backup -TurnOff -Force
+     Remove-VM -Name backup -Force
+     Remove-Item -Recurse -Force C:\HyperV\VMs\backup
+     ```
+- **Lesson:** wait for the thing you actually need (a working login), not a sign that usually comes before it (an open port). And a script that needs a human typing at the right moment can't be reliable.
+
+---
+
+## Clone never opens port 22: "Job ssh.socket/start deleted to break ordering cycle"
+
+- **Date:** 2026-11-13
+- **Where:** `backup` clone (3rd attempt); also latent in `jump` and the v1 golden image
+- **Symptom:** clone pings fine on 10.10.0.5, but TCP 22 is refused for minutes. In the console:
+  ```
+  systemd[1]: sockets.target: Found ordering cycle on ssh.socket/start
+  systemd[1]: sockets.target: Job ssh.socket/start deleted to break ordering cycle starting with sockets.target/start
+  ```
+  `ssh.socket` → `inactive (dead)`; host keys *do* exist.
+- **Cause:** my unit `regen-ssh-host-keys.service` had `Before=ssh.service ssh.socket`. On Ubuntu 24.04 SSH is **socket-activated**: `ssh.socket` listens on 22 very early (before `sockets.target` → `basic.target`), while a normal service runs **after** `basic.target`. "Before the socket" + "after basic.target" = the service must run before and after itself → **ordering cycle**. systemd breaks a cycle by deleting a job; which job varies between boots → sometimes `ssh.socket` is cancelled → port 22 never opens. That's why `jump` worked and this `backup` didn't.
+- **Fix:** keep only `Before=ssh.service` (the socket still listens early; on the first connection, `ssh.service` waits for the keys). Applied **directly in the golden image**: delete the clones (`jump`, `backup` — no data yet, changing the parent breaks them), unlock `ubuntu-base.vhdx`, boot it in a temporary VM `golden-fix`, then:
+  ```bash
+  # Fix the ordering line, then reload systemd
+  sudo sed -i 's/^Before=ssh.service ssh.socket$/Before=ssh.service/' /etc/systemd/system/regen-ssh-host-keys.service
+  sudo systemctl daemon-reload
+  ```
+  Reboot test (SSH must come up on its own, no cycle in `journalctl -b`), reseal, power off, delete the temporary VM, lock the disk again, recreate the clones with the script.
+  (Alternative considered: a v2 child disk on top of v1, keeping `jump` — rejected to keep a single golden disk with no chain.)
+- **Temporary workaround on an affected VM:** `sudo systemctl start ssh.socket` (console).
+- **Lesson:** `journalctl -b | grep -i cycle` reveals ordering cycles. Ordering against **early-boot units** (sockets, sysinit) from a normal service creates cycles. And: intermittent failures often mean "it depends on an order that isn't guaranteed".
+
+---
+
+## Clone script stops at `ssh-keygen : Host 10.10.0.5 not found in …known_hosts` (NativeCommandError)
+
+- **Date:** 2026-11-13
+- **Where:** `scripts/host/new-labvm.ps1`, line `ssh-keygen -R $FreshIP 2>$null | Out-Null`
+- **Symptom:** script ends right after "port 22 is open" with `NativeCommandError`.
+- **Cause:** nothing was saved for 10.10.0.5, so `ssh-keygen` wrote a harmless "not found" message to **stderr**. **Windows PowerShell 5.1** turns any stderr text of a native program into an error record (even with `2>$null`), and the script's `$ErrorActionPreference = "Stop"` made it fatal.
+- **Fix:** relax the rule for that one line:
+  ```powershell
+  # Allow non-fatal errors, run the command, restore "stop at first error"
+  $ErrorActionPreference = "Continue"
+  ssh-keygen -R $FreshIP 2>&1 | Out-Null
+  $ErrorActionPreference = "Stop"
+  ```
+- **Lesson:** in PowerShell 5.1, a program writing to stderr ≠ the program failing. Check its exit code (`$LASTEXITCODE`) instead of relying on stderr. (PowerShell 7 fixed this behavior.)
+
+---
+
+## Clone script: `ssh: connect to host 10.10.0.5 port 22: Connection refused`, clone stays on 10.10.0.5
+
+- **Date:** 2026-11-13
+- **Where:** `scripts/host/new-labvm.ps1 -Name backup -IP 10.10.0.11`
+- **Symptom:**
+  ```
+    -> backup is up on 10.10.0.5
+  ssh: connect to host 10.10.0.5 port 22: Connection refused
+  Waiting for backup to answer on 10.10.0.11 ...
+  backup did not get 10.10.0.11 within 180 seconds
+  ```
+  A bit later, SSH to 10.10.0.5 works by hand; the VM is still named `golden` on 10.10.0.5.
+- **Cause:** a **race condition**. The script waited for the **IP**, which comes up early in boot, then connected immediately. On a clone's first boot the SSH server starts only *after* `regen-ssh-host-keys.service` creates new keys → port 22 not open yet → "Connection refused" (the VM answered, but nothing listened on 22; ≠ timeout). The config step never ran, so the IP never changed. By hand (`jump`) I was slower, so it never showed.
+- **Fix:** the script now also waits for **TCP port 22** to accept connections (`Wait-ForPort`) before running SSH.
+- **Lesson:** "has an IP" ≠ "service ready". Wait for the exact thing you need (here: port 22 open). "Connection refused" = host reachable, port closed.
+
+---
+
+## `New-VM`: "A positional parameter cannot be found that accepts argument 'Path'"
+
+- **Date:** 2026-11-13
+- **Where:** Windows PowerShell, creating the `jump` VM
+- **Symptom:** `New-VM … -MemoryStartupBytes 1GB Path "C:\HyperV\VMs" …` → `PositionalParameterNotFound`.
+- **Cause:** missing dash: `Path` instead of `-Path`. In PowerShell, `-Word` = parameter name, the next word = its value. A word without a dash is a **positional argument** (a value with no parameter name); `New-VM` had no slot for it.
+- **Fix:** add the dash and rerun (nothing had been created):
+  ```powershell
+  # Create the jump VM
+  New-VM -Name "jump" -Generation 2 -MemoryStartupBytes 1GB -Path "C:\HyperV\VMs" -VHDPath "C:\HyperV\VMs\jump\jump.vhdx" -SwitchName "LabSwitch"
+  ```
+- **Lesson:** `PositionalParameterNotFound` → look for a parameter missing its `-`. Copy-paste commands; when typing, use **Tab** to complete parameter names.
+
+---
+
 ## `-bash: syntax error near unexpected token 'newline'` (typing `<placeholder>` literally)
 
 - **Date:** 2026-11-13

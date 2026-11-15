@@ -42,6 +42,8 @@ SysAdmin ──SSH──► jump ──SSH──► every server
 - [x] [09 – Sealing the golden image: every command explained](docs/lessons/09-sealing-the-golden-image.md)
 
 ### Building the lab
+Full plan with goals and "done when" for every phase: **[lab/roadmap.md](lab/roadmap.md)**
+
 | Phase | What gets built | Book challenges | Status |
 |---|---|---|---|
 | [0 – Foundation](lab/phase-0-foundation.md) | LabSwitch + NAT, golden Ubuntu image, VM clones | — | 🟡 In progress |
